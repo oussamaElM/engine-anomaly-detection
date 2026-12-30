@@ -26,6 +26,16 @@ def show(value):
         return f"{value:.2f}"
     return str(value)
 
+def segmented_values(times,values):
+    """Insert a plot break at irregular intervals without discarding observations."""
+    t=np.asarray(times,dtype=float)
+    y=np.asarray(values,dtype=float)
+    if t.ndim!=1 or y.ndim!=1 or t.shape!=y.shape:
+        raise ValueError("times and values must be aligned one-dimensional arrays")
+    steps=np.diff(t)
+    gaps=np.flatnonzero(~np.isfinite(steps)|(steps<.5)|(steps>1.5))+1
+    return np.insert(t,gaps,np.nan),np.insert(y,gaps,np.nan)
+
 def make_dashboard(scored,events,metrics,path):
     # Fixed illustrative run: first held-out run by recorded run order.
     run_id=str(scored.loc[scored["split"]=="test","run_id"].iat[0])
@@ -51,10 +61,8 @@ def make_dashboard(scored,events,metrics,path):
     t=run["t_s"].to_numpy()
     def segmented_curve(ax,column,**kwargs):
         # Break lines across irregular timestamps as well as missing data.
-        vals=run[column].to_numpy(float).copy()
-        gaps=np.r_[False,np.diff(t)>1.5]
-        vals[gaps]=np.nan
-        return ax.plot(t,vals,**kwargs)
+        times,vals=segmented_values(t,run[column])
+        return ax.plot(times,vals,**kwargs)
     segmented_curve(ax1,"rpm",color=TEAL,lw=1.2,label="RPM")
     ax1.set_ylabel("RPM",color=TEAL)
     twin=ax1.twinx()
@@ -71,9 +79,8 @@ def make_dashboard(scored,events,metrics,path):
         ("baseline_score",thresholds["global_baseline"],MUTED,"Global baseline"),
         ("conditioned_score",thresholds["conditioned_residual"],TEAL,"Conditioned residual"),
     ):
-        vals=run[key].to_numpy(float)/max(threshold,1e-12)
-        vals[np.r_[False,np.diff(t)>1.5]]=np.nan
-        ax3.plot(t,vals,color=color,lw=1.1,label=label)
+        times,vals=segmented_values(t,run[key].to_numpy(float)/max(threshold,1e-12))
+        ax3.plot(times,vals,color=color,lw=1.1,label=label)
     ax3.axhline(1,color=RED,lw=1.0,ls="--",label="Threshold")
     ax3.set_ylabel("Score / threshold")
     ax3.set_title("Numeric anomaly scores (shared threshold scale)",loc="left",color=NAVY,fontsize=11,weight="bold")
@@ -157,14 +164,14 @@ def render_report(path,metrics,image_path,illustration,model_metadata):
 main{{max-width:1350px;width:94%;margin:-2rem auto 3rem}}.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:1rem}}article,section{{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px #15374a0c}}article{{padding:1rem 1.25rem}}article span{{color:var(--muted);font-size:.86rem}}article strong{{display:block;color:var(--teal);font-size:2rem}}section{{margin-top:1.1rem;padding:1.5rem}}h2{{color:var(--navy);font-size:1.4rem;margin:0 0 .7rem}}h3{{font-size:1.05rem;margin:1.4rem 0 .5rem}}p{{margin:.45rem 0 .9rem}}img{{max-width:100%;border-radius:9px;border:1px solid var(--line)}}.table-wrap{{overflow-x:auto}}table{{width:100%;border-collapse:collapse;font-size:.89rem}}td,th{{padding:.7rem;text-align:left;border-bottom:1px solid var(--line)}}th{{background:#eaf2f3}}.note{{color:var(--muted);font-size:.87rem}}.warning{{border-left:4px solid #d96a3c;padding-left:1rem}}code{{font: .9em ui-monospace,monospace;color:#145f66}}footer{{text-align:center;color:var(--muted);font-size:.86rem;padding:1rem}}
 </style></head><body><header><div class="eyebrow">PYTHON PORTFOLIO / SYNTHETIC BENCHMARK</div><h1>Engine anomaly detection</h1><p>A reproducible experiment in operating-state-conditioned residual detection and independent data-quality rules. The telemetry, faults and labels are invented, not measured engine behavior.</p></header>
 <main><div class="cards">{card_html}</div>
-<section><h2>Held-out test results</h2><p>Each injected fault event is a synthetic change in a target signal, not a confirmed mechanical diagnosis. The global baseline and conditioned detector use the same healthy calibration quantile ({metrics['calibration_quantile']:.3f}) and quality gate.</p>{comparison}
+<section><h2>Held-out test results</h2><p>Each injected fault event is a synthetic change in a target signal, not a confirmed mechanical diagnosis. Event inventory entries are reconciled against row labels and recorded interval boundaries before evaluation. The global baseline and conditioned detector use the same healthy calibration quantile ({metrics['calibration_quantile']:.3f}) and quality gate.</p>{comparison}
 <p class="note">{escape(metrics['numeric_metrics_scope'])} {escape(metrics['quality_metrics_scope'])} {escape(metrics['event_definition'])}</p>
 <p class="warning">An event hit means at least one alert inside its labeled interval, not continuous detection. Compare event recall with per-sample recall and delay. The simple global baseline may miss context-dependent shifts.</p>
 <h3>Calibration alert rates</h3>{table(["Detector","Alerts","Reference samples","Calibration alert rate","Threshold"],[["Global baseline",b["calibration_alerts"],b["calibration_rows"],pct(b["calibration_alert_rate"]),metrics["thresholds"]["global_baseline"]],["Conditioned residual",m["calibration_alerts"],m["calibration_rows"],pct(m["calibration_alert_rate"]),metrics["thresholds"]["conditioned_residual"]]])}</section>
 <section><h2>Recorded run visualization</h2><p>The first held-out run ({escape(illustration)}) is displayed by fixed rule, not chosen for performance. Orange bands are injected fault intervals; blue bands indicate independent data-quality events.</p><img alt="Observed and expected signals, anomaly scores, and alert timeline for the first test run" src="data:image/png;base64,{image}"></section>
 <section><h2>Fault and severity breakdown</h2>{table(["Synthetic fault type","Labeled samples","Alert samples","Sample recall","Event hits","Median delay (s)"],fault_rows)}
 <h3>Detection by injected severity</h3>{table(["Severity","Events","Detected","Missed","Median delay (s)","Max delay (s)"],severity_rows)}</section>
-<section><h2>Data quality gate</h2><p>Non-finite readings, timestamp interval violations and repeated target values are flagged separately. Stuck-sensor detection requires five repeated transitions and does not retroactively flag earlier samples.</p>{table(["Quality event type","Labeled samples","Flagged samples","Sample recall","Event hits","Median delay (s)"],quality_rows)}</section>
+<section><h2>Data quality gate</h2><p>Missing, malformed or non-finite readings and irregular or unverified timestamp intervals are flagged separately. Stuck-sensor detection requires five repeated transitions across verified adjacent intervals and neither crosses a timestamp gap nor retroactively flags earlier samples.</p>{table(["Quality event type","Labeled samples","Flagged samples","Sample recall","Event hits","Median delay (s)"],quality_rows)}</section>
 <section><h2>Experimental design</h2>{table(["Split","Whole runs","Samples","Purpose"],split_rows)}<p>Seed: <code>{metrics['seed']}</code>. Numeric evaluation includes {metrics['numeric_metric_eligible_samples']:,} test samples, excluding only independently injected quality-event rows. {metrics['test_unscored_rows']:,} test rows have no numeric score because of the quality gate.</p>
 <p>The conditioned model uses <code>StandardScaler → Ridge</code> to estimate six target channels from RPM, load, ambient temperature, elapsed time and causal exponentially weighted context. Max standardized absolute residuals are scored with healthy calibration median/MAD scales. No injected labels, future samples, target lags or run IDs are passed as model features.</p></section>
 <section><h2>Limitations</h2><p>All signals are heuristic, synthetic time-series. Fixed fault structures and the similar simulation/model assumptions favor the conditioned detector. This is not evidence of field performance. The baseline is intentionally simple but calibrated under the same held-out-normal rule. Sparse false alerts and missed portions of mild events remain possible. Data gaps, environmental extremes, different real hardware, sensor resolution, drift and operating profiles would require independent validation and a different data contract. No deployment, diagnostic decisions or safety-related action is implied.</p></section>

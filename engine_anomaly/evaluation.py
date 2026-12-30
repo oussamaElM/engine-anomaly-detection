@@ -2,12 +2,18 @@
 from __future__ import annotations
 import numpy as np
 import pandas as pd
+from .synthetic import FAULTS, QUALITY_TYPES, TARGETS
+from .detectors import validate_recorded_rows
 
 def confusion(truth,pred):
-    y=np.asarray(truth,dtype=bool)
-    p=np.asarray(pred,dtype=bool)
-    if y.shape!=p.shape:
-        raise ValueError("truth and prediction shapes differ")
+    y=np.asarray(truth)
+    p=np.asarray(pred)
+    if y.ndim!=1 or p.ndim!=1 or y.shape!=p.shape:
+        raise ValueError("truth and prediction must be aligned one-dimensional arrays")
+    if pd.isna(y).any() or pd.isna(p).any() or not np.isin(y,[False,True]).all() or not np.isin(p,[False,True]).all():
+        raise ValueError("truth and predictions must be binary (boolean or 0/1)")
+    y=y.astype(bool)
+    p=p.astype(bool)
     tp=int((y&p).sum()); fp=int((~y&p).sum())
     tn=int((~y&~p).sum()); fn=int((y&~p).sum())
     def ratio(a,b): return a/b if b else None
@@ -18,6 +24,70 @@ def confusion(truth,pred):
         "tp":tp,"fp":fp,"tn":tn,"fn":fn,"samples":len(y),
         "precision":precision,"recall":recall,"f1":f1,"false_positive_rate":ratio(fp,fp+tn),
     }
+
+def validate_event_labels(scored,events):
+    """Refuse inconsistent event inventories before computing event statistics."""
+    labels={"fault":("fault_event_id","fault_type"),"quality":("quality_event_id","quality_type")}
+    required_scored={"run_id","split","sample_index","t_s",*(c for pair in labels.values() for c in pair)}
+    required_events={"event_id","run_id","split","kind","event_type","affected_signal",
+                     "start_index","end_index","start_s","end_s","severity_tier"}
+    missing_scored=required_scored-set(scored.columns)
+    missing_events=required_events-set(events.columns)
+    if missing_scored or missing_events:
+        raise ValueError(f"Missing event-evaluation columns: scored={sorted(missing_scored)}, events={sorted(missing_events)}")
+    validate_recorded_rows(scored,("split","t_s"))
+    if set(scored["split"])!={"train","calibration","test"}:
+        raise ValueError("Event evaluation requires complete train, calibration and test split metadata")
+    if not events.columns.is_unique:
+        raise ValueError("Event ledger requires unique column names")
+    ids=events["event_id"]
+    if ids.isna().any() or not ids.map(lambda v:isinstance(v,str) and bool(v.strip())).all() or ids.duplicated().any():
+        raise ValueError("Event ledger requires unique non-empty event IDs")
+    if not events["kind"].isin(labels).all() or not events["split"].eq("test").fillna(False).all():
+        raise ValueError("Injected event ledger must contain only test fault or quality events")
+    fault=scored["fault_event_id"].fillna("")
+    quality=scored["quality_event_id"].fillna("")
+    if (fault.ne("")&quality.ne("")).any():
+        raise ValueError("Fault and quality event labels must not overlap")
+    for kind,(id_col,type_col) in labels.items():
+        row_ids=scored[id_col].fillna("")
+        typed=events.loc[events["kind"].eq(kind)]
+        declared=set(typed["event_id"])
+        recorded=set(row_ids)-{""}
+        if declared!=recorded:
+            raise ValueError(f"{kind} event ledger does not match recorded label IDs "
+                             f"(missing={len(recorded-declared)}, extra={len(declared-recorded)})")
+        if (row_ids.eq("")&scored[type_col].fillna("").ne("")).any():
+            raise ValueError(f"{kind} type is present without an event ID")
+        for e in typed.itertuples(index=False):
+            rows=scored.loc[row_ids.eq(e.event_id)]
+            if any(not isinstance(v,str) or not v.strip() for v in (e.run_id,e.event_type,e.affected_signal,e.severity_tier)):
+                raise ValueError(f"Event ledger metadata is missing for {e.event_id}")
+            if (not rows["run_id"].eq(e.run_id).fillna(False).all() or
+                not rows["split"].eq("test").fillna(False).all() or
+                not rows[type_col].eq(e.event_type).fillna(False).all()):
+                raise ValueError(f"Event ledger metadata does not match {e.event_id}")
+            if kind=="fault":
+                if (e.event_type not in FAULTS or e.affected_signal!=FAULTS[e.event_type][0] or
+                    e.severity_tier not in ("mild","moderate","strong")):
+                    raise ValueError(f"Unknown fault metadata for event {e.event_id}")
+            elif (e.event_type not in QUALITY_TYPES or e.severity_tier!="not_applicable" or
+                  (e.event_type=="timestamp_gap" and e.affected_signal!="t_s") or
+                  (e.event_type!="timestamp_gap" and e.affected_signal not in TARGETS)):
+                raise ValueError(f"Unknown quality metadata for event {e.event_id}")
+            try:
+                indices=pd.to_numeric(rows["sample_index"],errors="coerce").to_numpy(dtype=float,na_value=np.nan)
+                times=pd.to_numeric(rows["t_s"],errors="coerce").to_numpy(dtype=float,na_value=np.nan)
+                start,end=float(e.start_index),float(e.end_index)
+                start_s,end_s=float(e.start_s),float(e.end_s)
+            except (ValueError,TypeError,OverflowError) as exc:
+                raise ValueError(f"Invalid event boundaries for {e.event_id}") from exc
+            if (not np.isfinite([start,end,start_s,end_s]).all() or start<0 or start!=np.floor(start) or
+                end!=np.floor(end) or end<start or len(rows)!=end-start+1 or
+                not np.array_equal(indices,start+np.arange(len(rows),dtype=float)) or
+                not np.isfinite(times).all() or not np.isclose(times[0],start_s,rtol=0,atol=1e-9) or
+                not np.isclose(times[-1],end_s,rtol=0,atol=1e-9)):
+                raise ValueError(f"Event ledger boundaries do not match recorded labels for {e.event_id}")
 
 def event_table(scored,events,prediction,kind):
     records=[]
@@ -43,6 +113,20 @@ def summarize_events(records):
             "max_delay_s":max(delays) if delays else None}
 
 def evaluate(scored, events, detectors, seed):
+    validate_event_labels(scored,events)
+    # Check every split, including calibration where nullable .mean() could
+    # otherwise silently shrink the denominator. Normalize valid binary 0/1
+    # arrays before event selection, which requires booleans rather than indices.
+    scored=scored.copy()
+    for col in ("baseline_alert","conditioned_alert","quality_flag"):
+        if col not in scored:
+            raise ValueError(f"Missing evaluation prediction column: {col}")
+        values=scored[col].to_numpy()
+        if pd.isna(values).any() or not np.isin(values,[False,True]).all():
+            raise ValueError(f"{col} must contain complete binary (boolean or 0/1) predictions")
+        scored[col]=values.astype(bool)
+    if "conditioned_score" not in scored:
+        raise ValueError("Missing evaluation score column: conditioned_score")
     test=scored.loc[scored["split"]=="test"].copy()
     cal=scored.loc[scored["split"]=="calibration"].copy()
     quality_truth=test["quality_event_id"].fillna("").ne("")

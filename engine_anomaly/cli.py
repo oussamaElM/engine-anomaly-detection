@@ -16,7 +16,10 @@ def write_json(path,value):
     path.write_text(json.dumps(value,indent=2,sort_keys=True,allow_nan=False)+"\n",encoding="utf-8")
 
 def demo(out: Path, seed: int, samples: int):
-    out=out.expanduser().resolve()
+    requested=out.expanduser()
+    if requested.is_symlink():
+        raise FileExistsError(f"Output path is an existing symlink: {requested}. Choose a new real directory.")
+    out=requested.resolve()
     if out.exists():
         raise FileExistsError(f"Output directory already exists: {out}. Choose a new path; reports are not overwritten.")
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -48,7 +51,7 @@ def demo(out: Path, seed: int, samples: int):
             shutil.rmtree(cache)
         # Publish the complete fresh directory only after successful generation.
         # Path remains intact on failure; no overwrite is supported.
-        if out.exists():
+        if out.exists() or out.is_symlink():
             raise FileExistsError(f"Output directory appeared during generation: {out}")
         stage.rename(out)
     finally:

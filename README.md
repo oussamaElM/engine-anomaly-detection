@@ -27,7 +27,7 @@ The CLI generates a fresh dataset, fits only the normal reference runs, calibrat
 python -m unittest discover -s tests -v
 ```
 
-The output directory **must not already exist**. Re-running with a different seed or output directory preserves prior results:
+The output directory **must not already exist**, including a dangling output symlink. Re-running with a different seed or output directory preserves prior results. Use a fresh path for each run; concurrent external changes to an output path are not supported:
 
 ```bash
 python -m engine_anomaly demo --out outputs/another-run --seed 731 --samples 600
@@ -86,7 +86,9 @@ Synthetic run generator ─────┬─ Train: healthy whole runs ── F
 
 ### 1. Data-quality gate
 
-Flag non-finite readings, timestamp steps outside 0.5–1.5 seconds and stuck target values after five consecutive equal transitions. Flagged samples do not receive a numeric anomaly score; they are separately evaluated. Stuck readings are flagged only after evidence accumulates, without backdating. Missing values are not interpolated or imputed. The gate is deliberately simple and would require tuning for a real sensor contract.
+Flag missing, malformed and non-finite readings, timestamp steps outside 0.5–1.5 seconds (including negative elapsed time or an interval with a missing/invalid predecessor), and stuck target values after five consecutive equal transitions across verified adjacent intervals. Real numeric strings are parsed; nullable missing values, booleans and datetime/timedelta readings are not silently interpreted as sensor numbers. Flagged samples do not receive a numeric anomaly score; they are separately evaluated. Stuck readings are flagged only after evidence accumulates, without backdating or counting across a timestamp gap. Missing values are not interpolated or imputed. The gate is deliberately simple and would require tuning for a real sensor contract.
+
+Causal feature construction additionally rejects ambiguous run metadata, including missing/blank run IDs, non-integral/negative/missing sample indices, duplicate indices, or reversed recorded order. Scoring may be called on a subset without split metadata; it starts its causal state at the first supplied observation, so supply the full run history to reproduce reference scores.
 
 ### 2. Global robust baseline
 
@@ -118,7 +120,7 @@ The largest residual channel is included as a **review hint**, not a root-cause 
 - **Numeric sample metrics:** test samples excluding only the independently injected quality-event rows. A false quality flag on an otherwise eligible row still counts as no numeric prediction. Precision = TP/(TP+FP); recall = TP/(TP+FN); F1 = 2TP/(2TP+FP+FN); FPR = FP/(FP+TN). Undefined ratios are written as JSON null, not fabricated zeros.
 - **Quality sample metrics:** all held-out test rows; the true positive label is membership in an injected quality interval.
 - **Event hit:** any alert within a given ground-truth interval. Alerts outside the interval do not receive credit. Detection delay is first alert time minus first labeled sample time, in recorded elapsed seconds. An event hit is not continuous detection. Missed events have null delay.
-- The report separately shows results by perturbation type, severity, and quality-event type. The illustrative time-series is always the first test run, not the best-performing run.
+- The report separately shows results by perturbation type, severity, and quality-event type. Before evaluation, the event ledger is reconciled against row labels, run IDs, recognized event types/signals/severity and exact interval boundaries; missing, duplicate or inconsistent event entries are rejected instead of silently changing the event denominator. All scored alert columns must contain complete binary values across all splits so nullable flags cannot silently change the calibration denominator. The illustrative time-series is always the first test run, not the best-performing run. Plots break the line across an irregular timestamp without deleting the first recorded observation after the gap.
 
 ## Example results — seed 2027
 
@@ -133,6 +135,8 @@ The frozen example compares both numeric detectors under the same 0.995 healthy-
 ¹ The quality gate has a different target and includes all 9,000 test samples; numeric metrics exclude the 145 labeled quality-event rows, leaving 8,855 eligible samples. All four metric columns are per-sample, not per-event. Both numeric methods yielded 24 alerts out of 4,800 nominal calibration samples (0.5%).
 
 The global baseline misses these relative perturbations under wide normal operating range. The conditioned model hits every event for this seed, but misses 337 individual fault-labeled samples and generates 26 false positives. Mild perturbations are less consistently flagged, with a median event delay of 13.5 s, versus 2.5 s for strong ones. The stuck-sensor gate misses the first four labeled samples by design. These observed failure modes are part of the benchmark, not hidden from the report.
+
+An alternate seed is not guaranteed to hit every event: in a stress run with seed 1 and 540 samples per run, the conditioned model hit 11/12 fault events. No thresholds or hyperparameters were changed for that check.
 
 **Do not interpret the table as evidence of real hardware performance.** The simulation equations are intentionally smooth and the feature design reflects those assumptions. The benchmark evaluates a proof of concept under these chosen synthetic conditions only.
 
@@ -165,10 +169,15 @@ engine_anomaly/
   __main__.py      module entry point
 tests/
   test_benchmark.py
+  test_edge_cases.py
 examples/
   report.html / dashboard.png / metrics.json / event and run CSVs
 requirements.txt / requirements-tested.txt
 ```
+
+## Reliability regressions
+
+The test suite covers the original deterministic benchmark plus malformed numeric/nullable values, ambiguous recorded identity/order, invalid and missing timestamp intervals, stuck detection across gaps, inconsistent event ledgers, invalid metric arrays, plot continuity, the minimum supported sample count, output symlinks and cleanup after a failed run. These checks harden the synthetic benchmark interface; they do not claim general-purpose real telemetry import support. The fixed seed-2027 confusion counts and thresholds are unchanged by this maintenance pass.
 
 ## Limitations and next steps
 
