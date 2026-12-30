@@ -1,0 +1,266 @@
+{
+  "calibration_quantile": 0.995,
+  "detectors": {
+    "conditioned_residual": {
+      "by_fault_type": {
+        "cooling_offset": {
+          "alert_samples": 235,
+          "detected": 3,
+          "event_recall": 1.0,
+          "events": 3,
+          "fault_samples": 277,
+          "max_delay_s": 10.0,
+          "median_delay_s": 1.0,
+          "missed": 0,
+          "sample_recall": 0.8483754512635379
+        },
+        "fuel_rate_drift": {
+          "alert_samples": 191,
+          "detected": 3,
+          "event_recall": 1.0,
+          "events": 3,
+          "fault_samples": 300,
+          "max_delay_s": 12.0,
+          "median_delay_s": 6.0,
+          "missed": 0,
+          "sample_recall": 0.6366666666666667
+        },
+        "manifold_bias": {
+          "alert_samples": 145,
+          "detected": 3,
+          "event_recall": 1.0,
+          "events": 3,
+          "fault_samples": 235,
+          "max_delay_s": 15.0,
+          "median_delay_s": 7.0,
+          "missed": 0,
+          "sample_recall": 0.6170212765957447
+        },
+        "oil_pressure_drop": {
+          "alert_samples": 200,
+          "detected": 3,
+          "event_recall": 1.0,
+          "events": 3,
+          "fault_samples": 296,
+          "max_delay_s": 22.0,
+          "median_delay_s": 5.0,
+          "missed": 0,
+          "sample_recall": 0.6756756756756757
+        }
+      },
+      "by_severity": {
+        "mild": {
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 22.0,
+          "median_delay_s": 13.5,
+          "missed": 0
+        },
+        "moderate": {
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 7.0,
+          "median_delay_s": 5.5,
+          "missed": 0
+        },
+        "strong": {
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 3.0,
+          "median_delay_s": 2.5,
+          "missed": 0
+        }
+      },
+      "calibration_alert_rate": 0.005,
+      "calibration_alerts": 24,
+      "calibration_rows": 4800,
+      "detected": 12,
+      "event_recall": 1.0,
+      "events": 12,
+      "f1": 0.8094488188976378,
+      "false_positive_rate": 0.0033561378598167034,
+      "fn": 337,
+      "fp": 26,
+      "max_delay_s": 22.0,
+      "median_delay_s": 5.5,
+      "missed": 0,
+      "precision": 0.9673776662484316,
+      "recall": 0.6958483754512635,
+      "samples": 8855,
+      "tn": 7721,
+      "tp": 771
+    },
+    "global_baseline": {
+      "by_fault_type": {
+        "cooling_offset": {
+          "alert_samples": 0,
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 3,
+          "fault_samples": 277,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 3,
+          "sample_recall": 0.0
+        },
+        "fuel_rate_drift": {
+          "alert_samples": 0,
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 3,
+          "fault_samples": 300,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 3,
+          "sample_recall": 0.0
+        },
+        "manifold_bias": {
+          "alert_samples": 0,
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 3,
+          "fault_samples": 235,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 3,
+          "sample_recall": 0.0
+        },
+        "oil_pressure_drop": {
+          "alert_samples": 0,
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 3,
+          "fault_samples": 296,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 3,
+          "sample_recall": 0.0
+        }
+      },
+      "by_severity": {
+        "mild": {
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 4,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 4
+        },
+        "moderate": {
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 4,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 4
+        },
+        "strong": {
+          "detected": 0,
+          "event_recall": 0.0,
+          "events": 4,
+          "max_delay_s": null,
+          "median_delay_s": null,
+          "missed": 4
+        }
+      },
+      "calibration_alert_rate": 0.005,
+      "calibration_alerts": 24,
+      "calibration_rows": 4800,
+      "detected": 0,
+      "event_recall": 0.0,
+      "events": 12,
+      "f1": 0.0,
+      "false_positive_rate": 0.012779140312378985,
+      "fn": 1108,
+      "fp": 99,
+      "max_delay_s": null,
+      "median_delay_s": null,
+      "missed": 12,
+      "precision": 0.0,
+      "recall": 0.0,
+      "samples": 8855,
+      "tn": 7648,
+      "tp": 0
+    },
+    "quality_gate": {
+      "by_quality_type": {
+        "missing_sensor": {
+          "alert_samples": 28,
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 0.0,
+          "median_delay_s": 0.0,
+          "missed": 0,
+          "quality_samples": 28,
+          "sample_recall": 1.0
+        },
+        "stuck_sensor": {
+          "alert_samples": 97,
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 4.0,
+          "median_delay_s": 4.0,
+          "missed": 0,
+          "quality_samples": 113,
+          "sample_recall": 0.8584070796460177
+        },
+        "timestamp_gap": {
+          "alert_samples": 4,
+          "detected": 4,
+          "event_recall": 1.0,
+          "events": 4,
+          "max_delay_s": 0.0,
+          "median_delay_s": 0.0,
+          "missed": 0,
+          "quality_samples": 4,
+          "sample_recall": 1.0
+        }
+      },
+      "detected": 12,
+      "event_recall": 1.0,
+      "events": 12,
+      "f1": 0.9416058394160584,
+      "false_positive_rate": 0.0,
+      "fn": 16,
+      "fp": 0,
+      "max_delay_s": 4.0,
+      "median_delay_s": 0.0,
+      "missed": 0,
+      "precision": 1.0,
+      "recall": 0.8896551724137931,
+      "samples": 9000,
+      "tn": 8855,
+      "tp": 129
+    }
+  },
+  "event_definition": "Within-event hit if any alert occurs on an injected interval; delay from first labeled sample to first alert. No detection outside the interval is credited.",
+  "illustrative_run": "run-025",
+  "numeric_metric_eligible_samples": 8855,
+  "numeric_metrics_scope": "Held-out test rows excluding injected quality-event rows. Quality-gated rows without such labels are treated as no numeric alert.",
+  "quality_metrics_scope": "All held-out test rows; injection interval labels, no retroactive freeze detection.",
+  "run_counts": {
+    "calibration": 8,
+    "test": 15,
+    "train": 16
+  },
+  "sample_counts": {
+    "calibration": 4800,
+    "test": 9000,
+    "train": 9600
+  },
+  "samples_per_run": 600,
+  "seed": 2027,
+  "synthetic": true,
+  "test_fault_samples": 1108,
+  "test_quality_samples": 145,
+  "test_unscored_rows": 129,
+  "thresholds": {
+    "conditioned_residual": 3.703613325771858,
+    "global_baseline": 3.7495318199540115
+  }
+}

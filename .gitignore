@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Engine anomaly benchmark generated output and caches
+__pycache__/
+*.py[cod]
+.venv/
+outputs/
+.mpl_cache/
+.engine-anomaly-*/
+.pytest_cache/
